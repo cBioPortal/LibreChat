@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef } from 'react';
-import * as Ariakit from '@ariakit/react';
 import { Info } from 'lucide-react';
+import * as Ariakit from '@ariakit/react';
 import { ContentTypes } from 'librechat-data-provider';
 import type { TMessage, TResponseStats, TResponseUsage } from 'librechat-data-provider';
 import { useGetStartupConfig } from '~/data-provider';
@@ -66,6 +66,10 @@ function MessageStats({ message, className }: { message: TMessage; className?: s
   }
 
   const totalInput = usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0;
+  const tokensPerSecond =
+    stats?.generationMs != null && stats.generationMs > 0 && stats.timedOutputTokens != null
+      ? stats.timedOutputTokens / (stats.generationMs / 1000)
+      : undefined;
 
   return (
     <>
@@ -123,6 +127,14 @@ function MessageStats({ message, className }: { message: TMessage; className?: s
                 value={numberFormat.format(usage.output)}
               />
             </>
+          )}
+          {tokensPerSecond != null && (
+            <Row
+              label={localize('com_ui_output_speed')}
+              value={localize('com_ui_tokens_per_second', {
+                0: numberFormat.format(Math.round(tokensPerSecond)),
+              })}
+            />
           )}
           {stats?.calls != null && stats.calls > 0 && (
             <Row label={localize('com_ui_model_calls')} value={String(stats.calls)} />

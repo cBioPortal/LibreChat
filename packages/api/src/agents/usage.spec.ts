@@ -20,9 +20,30 @@ import {
   computeSummaryUsedTokens,
   priorRunOutputTokens,
   resolveRetainedToolTokens,
+  summarizePrimaryCalls,
 } from './usage';
 import { runWithDetachedSubagentUsage } from './subagentTaskContext';
 import Tokenizer from '~/utils/tokenizer';
+
+describe('summarizePrimaryCalls', () => {
+  it('sums output tokens and streaming time of timed primary calls only', () => {
+    expect(
+      summarizePrimaryCalls([
+        { model: 'm', output_tokens: 300, generation_ms: 4000 },
+        { model: 'm', output_tokens: 500, generation_ms: 6000 },
+        { model: 'm', output_tokens: 50 },
+        { model: 's', output_tokens: 900, generation_ms: 1000, usage_type: 'summarization' },
+      ]),
+    ).toEqual({ model: 'm', calls: 3, timedOutputTokens: 800, generationMs: 10000 });
+  });
+
+  it('omits timing when no call reported it', () => {
+    expect(summarizePrimaryCalls([{ model: 'm', output_tokens: 10 }])).toEqual({
+      model: 'm',
+      calls: 1,
+    });
+  });
+});
 
 describe('resolveRetainedToolTokens', () => {
   const toolPart = (id: string, output: string) => ({

@@ -334,6 +334,10 @@ export type TResponseStats = {
   model?: string;
   /** Number of primary model calls in the response */
   calls?: number;
+  /** Output tokens of the primary calls that reported a streaming time */
+  timedOutputTokens?: number;
+  /** Summed streaming time of those calls (first delta to end of each call) */
+  generationMs?: number;
 };
 
 /** Provider-reported usage for a single completed model call. */
@@ -364,6 +368,8 @@ export type TTokenUsageEvent = {
   runId?: string;
   /** Per-run emission sequence; keeps identical payloads from distinct model calls unique */
   seq?: number;
+  /** Primary calls: ms from the call's first streamed delta to its end */
+  generation_ms?: number;
   /** Authoritative USD cost of this call from the backend (premium tiers, cache
    *  rates); present only when `interface.contextCost` is enabled. Clients sum
    *  this rather than re-deriving cost from base rates. */

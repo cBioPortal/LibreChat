@@ -68,6 +68,21 @@ describe('MessageStats', () => {
     expect(stats.getByText('3')).toBeInTheDocument();
     expect(stats.getByText('2')).toBeInTheDocument();
     expect(stats.queryByText('com_ui_cost')).toBeNull();
+    expect(stats.queryByText('com_ui_output_speed')).toBeNull();
+  });
+
+  it('shows output speed from the timed primary calls', async () => {
+    const user = userEvent.setup();
+    const message = makeMessage();
+    message.metadata = {
+      ...message.metadata,
+      stats: { durationMs: 15503, calls: 3, timedOutputTokens: 800, generationMs: 12500 },
+    };
+    render(<MessageStats message={message} />);
+    await user.click(screen.getByTestId('message-stats-button'));
+    const stats = within(screen.getByTestId('message-stats'));
+    expect(stats.getByText('com_ui_output_speed')).toBeInTheDocument();
+    expect(stats.getByText('com_ui_tokens_per_second:64')).toBeInTheDocument();
   });
 
   it('falls back to the raw model id and shows usage-only messages', async () => {

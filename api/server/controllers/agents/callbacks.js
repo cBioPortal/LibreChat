@@ -105,14 +105,36 @@ class ModelEndHandler {
    *   a no-op for them even when the map is provided.
    * @param {(data: Record<string, unknown>) => Promise<void> | void} [emitUsage] Optional
    *   callback to stream per-call token usage to the client.
+   * @param {{ startedAt: number | null }} [generationClock] When the current model call
+   *   streamed its first delta; the call's streaming time goes on its usage event.
    */
-  constructor(collectedUsage, collectedThoughtSignatures = null, emitUsage = null) {
+  constructor(
+    collectedUsage,
+    collectedThoughtSignatures = null,
+    emitUsage = null,
+    generationClock = null,
+  ) {
     if (!Array.isArray(collectedUsage)) {
       throw new Error('collectedUsage must be an array');
     }
     this.collectedUsage = collectedUsage;
     this.collectedThoughtSignatures = collectedThoughtSignatures;
     this.emitUsage = emitUsage;
+    this.generationClock = generationClock;
+  }
+
+  /**
+   * Streaming time of the call that just ended, from its first delta to now:
+   * excludes time to first token and tool execution. Resets the clock.
+   * @returns {number | undefined}
+   */
+  takeGenerationMs() {
+    const startedAt = this.generationClock?.startedAt;
+    if (startedAt == null) {
+      return undefined;
+    }
+    this.generationClock.startedAt = null;
+    return Date.now() - startedAt;
   }
 
   finalize(errorMessage) {
@@ -155,6 +177,7 @@ class ModelEndHandler {
 
       const usage = getModelEndUsage(data?.output);
       if (!usage) {
+        this.takeGenerationMs();
         return;
       }
       let taggedUsage = contextualizeModelUsage(usage, metadata, agentContext);
@@ -171,6 +194,7 @@ class ModelEndHandler {
       }
 
       this.collectedUsage.push(taggedUsage);
+      const generationMs = taggedUsage.usage_type == null ? this.takeGenerationMs() : undefined;
 
       if (this.emitUsage) {
         /** Normalize Anthropic/Bedrock top-level and OpenAI GPT-5.6
@@ -199,6 +223,7 @@ class ModelEndHandler {
             model: taggedUsage.model,
             provider: taggedUsage.provider,
             usage_type: taggedUsage.usage_type,
+            generation_ms: generationMs,
             /** Producing agent for per-endpoint pricing; consumed by the emit
              *  cost resolver and not included in the emitted/persisted payload. */
             agentId: taggedUsage.agentId,
@@ -458,6 +483,13 @@ function getDefaultHandlers({
     }
     return emitForJob({ event: UsageEvents.ON_TOKEN_USAGE, data: payload });
   };
+  /** @type {{ startedAt: number | null }} */
+  const generationClock = { startedAt: null };
+  const markGenerating = () => {
+    if (generationClock.startedAt == null) {
+      generationClock.startedAt = Date.now();
+    }
+  };
   const toolTiming = createToolTimingAdapter({
     replayEvents: toolTimingReplayEvents,
     emit: emitForJob,
@@ -468,6 +500,7 @@ function getDefaultHandlers({
       collectedUsage,
       collectedThoughtSignatures,
       emitTokenUsage,
+      generationClock,
     ),
     [GraphEvents.TOOL_END]: createOwnedToolEndHandler(toolEndCallback, logger),
     [GraphEvents.ON_RUN_STEP]: {
@@ -571,6 +604,7 @@ function getDefaultHandlers({
        * @param {GraphRunnableConfig['configurable']} [metadata] The runnable metadata.
        */
       handle: async (event, data, metadata) => {
+        markGenerating();
         aggregateContent({ event, data });
         await toolTiming.delta(data);
         if (data?.delta.type === StepTypes.TOOL_CALLS) {
@@ -639,6 +673,7 @@ function getDefaultHandlers({
        * @param {GraphRunnableConfig['configurable']} [metadata] The runnable metadata.
        */
       handle: async (event, data, metadata) => {
+        markGenerating();
         aggregateContent({ event, data });
         if (checkIfLastAgent(metadata?.last_agent_id, metadata?.langgraph_node)) {
           await emitForJob({ event, data });
@@ -655,6 +690,7 @@ function getDefaultHandlers({
        * @param {GraphRunnableConfig['configurable']} [metadata] The runnable metadata.
        */
       handle: async (event, data, metadata) => {
+        markGenerating();
         aggregateContent({ event, data });
         if (checkIfLastAgent(metadata?.last_agent_id, metadata?.langgraph_node)) {
           await emitForJob({ event, data });

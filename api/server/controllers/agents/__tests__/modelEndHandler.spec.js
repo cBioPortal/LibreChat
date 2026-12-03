@@ -220,6 +220,44 @@ describe('ModelEndHandler — Vertex thoughtSignature capture (issue #13006 foll
     expect(emitUsage).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent_sub' }));
   });
 
+  it('puts the streaming time on primary usage and resets the clock', async () => {
+    const emitUsage = jest.fn();
+    const generationClock = { startedAt: Date.now() - 2000 };
+    const handler = new ModelEndHandler([], null, emitUsage, generationClock);
+    const end = (usage_metadata) =>
+      handler.handle(
+        'on_chat_model_end',
+        { output: { usage_metadata } },
+        { run_id: 'r1' },
+        buildGraph(),
+      );
+
+    await end({ input_tokens: 10, output_tokens: 5, total_tokens: 15 });
+    expect(emitUsage.mock.calls[0][0].generation_ms).toBeGreaterThanOrEqual(2000);
+    expect(generationClock.startedAt).toBeNull();
+
+    await end({ input_tokens: 10, output_tokens: 5, total_tokens: 15 });
+    expect(emitUsage.mock.calls[1][0].generation_ms).toBeUndefined();
+  });
+
+  it('leaves the clock running through a non-primary call', async () => {
+    const emitUsage = jest.fn();
+    const startedAt = Date.now() - 1000;
+    const generationClock = { startedAt };
+    const handler = new ModelEndHandler([], null, emitUsage, generationClock);
+
+    await handler.handle(
+      'on_chat_model_end',
+      { output: { usage_metadata: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } },
+      { run_id: 'r1', hide_sequential_outputs: true, last_agent_id: 'b', langgraph_node: 'a' },
+      buildGraph(),
+    );
+
+    expect(emitUsage.mock.calls[0][0].usage_type).toBe('sequential');
+    expect(emitUsage.mock.calls[0][0].generation_ms).toBeUndefined();
+    expect(generationClock.startedAt).toBe(startedAt);
+  });
+
   it('leaves usage untagged when the graph context has no agentId (single-endpoint)', async () => {
     const collectedUsage = [];
     const emitUsage = jest.fn();

@@ -1223,15 +1223,22 @@ export function createSubagentUsageSink(
  */
 export function summarizePrimaryCalls(
   events: ReadonlyArray<TTokenUsageEvent>,
-): Pick<TResponseStats, 'model' | 'calls'> {
+): Pick<TResponseStats, 'model' | 'calls' | 'timedOutputTokens' | 'generationMs'> {
   let model: string | undefined;
   let calls = 0;
+  let timedOutputTokens = 0;
+  let generationMs = 0;
   for (const event of events) {
     if (event.usage_type != null) {
       continue;
     }
     calls += 1;
     model = event.model ?? model;
+    if (event.generation_ms != null && event.generation_ms > 0 && event.output_tokens != null) {
+      timedOutputTokens += event.output_tokens;
+      generationMs += event.generation_ms;
+    }
   }
-  return model ? { model, calls } : { calls };
+  const timing = generationMs > 0 ? { timedOutputTokens, generationMs } : {};
+  return model ? { model, calls, ...timing } : { calls, ...timing };
 }
