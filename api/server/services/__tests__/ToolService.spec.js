@@ -18,6 +18,7 @@ const {
 const mockGetEndpointsConfig = jest.fn();
 const mockGetAppConfig = jest.fn();
 const mockGetMCPServerTools = jest.fn();
+const mockGetUserConnections = jest.fn();
 const mockGetCachedTools = jest.fn();
 const mockSendEvent = jest.fn();
 const mockEmitChunk = jest.fn();
@@ -159,6 +160,9 @@ jest.mock('~/models', () => ({
 }));
 jest.mock('~/config', () => ({
   getFlowStateManager: jest.fn(() => mockFlowManager),
+  getMCPManager: jest.fn(() => ({
+    getUserConnections: (...args) => mockGetUserConnections(...args),
+  })),
   getMCPServersRegistry: jest.fn(() => ({
     getServerConfig: (...args) => mockGetServerConfig(...args),
   })),
@@ -1800,6 +1804,96 @@ describe('ToolService - Action Capability Gating', () => {
       expect(result.toolDefinitions).toEqual([]);
       expect(result.mcpAvailableTools).toEqual({});
       expect(mockLoadToolDefinitions).toHaveBeenCalledTimes(1);
+    });
+
+    describe('requiredForChat servers', () => {
+      const serverName = 'portal';
+      const mcpTool = `search${Constants.mcp_delimiter}${serverName}`;
+      const cachedTools = {
+        [mcpTool]: { type: 'function', function: { name: mcpTool, parameters: {} } },
+      };
+      const agent = { id: 'agent_123', name: 'Portal Agent', tools: [mcpTool] };
+
+      const setup = (serverConfig) => {
+        mockGetEndpointsConfig.mockResolvedValue(createEndpointsConfig([AgentCapabilities.tools]));
+        mockResolveConfigServers.mockResolvedValue({
+          [serverName]: {
+            type: 'streamable-http',
+            url: 'https://mcp.example.com/portal',
+            title: 'Portal',
+            ...serverConfig,
+          },
+        });
+        mockLoadToolDefinitions.mockImplementationOnce(async (params, deps) => {
+          await deps.getOrFetchMCPServerTools(params.userId, serverName);
+          return {
+            toolDefinitions: [],
+            toolRegistry: new Map(),
+            hasDeferredTools: false,
+            mcpResolution: { resolvedToolCount: 1 },
+          };
+        });
+      };
+      const load = () =>
+        loadAgentTools({
+          req: createMockReq([AgentCapabilities.tools]),
+          res: {},
+          agent,
+          definitionsOnly: true,
+        });
+      const connectionThat = (alive) =>
+        new Map([[serverName, { isConnected: jest.fn().mockResolvedValue(alive) }]]);
+
+      it('uses cached tools once the connection answers a ping', async () => {
+        setup({ requiredForChat: true });
+        mockGetMCPServerTools.mockResolvedValue(cachedTools);
+        const connections = connectionThat(true);
+        mockGetUserConnections.mockReturnValue(connections);
+
+        await expect(load()).resolves.toBeDefined();
+        expect(connections.get(serverName).isConnected).toHaveBeenCalled();
+        expect(reinitMCPServer).not.toHaveBeenCalled();
+      });
+
+      it('refuses the turn when the connection is dead and reconnecting fails', async () => {
+        setup({ requiredForChat: true });
+        mockGetMCPServerTools.mockResolvedValue(cachedTools);
+        mockGetUserConnections.mockReturnValue(connectionThat(false));
+        reinitMCPServer.mockResolvedValueOnce({
+          success: false,
+          oauthRequired: true,
+          availableTools: null,
+        });
+
+        await expect(load()).rejects.toMatchObject({
+          code: 'AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE',
+          statusCode: 503,
+          message: expect.stringContaining('not connected for your account: Portal'),
+        });
+        expect(reinitMCPServer).toHaveBeenCalledTimes(1);
+      });
+
+      it('refuses the turn when the user has not set the server variables', async () => {
+        setup({
+          requiredForChat: true,
+          customUserVars: { TOKEN: { title: 'Token', description: 'Access token' } },
+        });
+
+        await expect(load()).rejects.toMatchObject({
+          code: 'AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE',
+          message: expect.stringContaining('Portal'),
+        });
+        expect(reinitMCPServer).not.toHaveBeenCalled();
+      });
+
+      it('trusts cached tools without a ping for servers not marked required', async () => {
+        setup({});
+        mockGetMCPServerTools.mockResolvedValue(cachedTools);
+
+        await expect(load()).resolves.toBeDefined();
+        expect(mockGetUserConnections).not.toHaveBeenCalled();
+        expect(reinitMCPServer).not.toHaveBeenCalled();
+      });
     });
 
     describe('sign-in deferred to the first tool call', () => {
