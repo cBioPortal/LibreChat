@@ -403,7 +403,7 @@ async function createShare(page: Page, conversationId: string): Promise<SharePay
 test.describe('MCP Apps full integration', () => {
   test.skip(process.env.E2E_MCP_APPS !== 'true', 'requires the dedicated MCP Apps fixture profile');
 
-  test('runs an official SDK View, reloads its snapshot, and omits UI from a public share', async ({
+  test('runs an official SDK View, reloads its snapshot, and renders it read-only in a public share', async ({
     page,
   }, testInfo) => {
     test.skip(!['standalone', 'true'].includes(PHASE));
@@ -438,10 +438,7 @@ test.describe('MCP Apps full integration', () => {
     await expect(messagesView(page).getByText(`E2E MCP App complete: ${label}`)).toBeVisible({
       timeout: 60_000,
     });
-    // Merely receiving a completed App result must not run its code or perform App RPCs.
-    await expect(page.locator('iframe[data-sandbox-url]')).toHaveCount(0);
-    expect(appRequests).toEqual([]);
-    await page.getByRole('button', { name: 'Open app' }).click();
+    // A completed App result opens its View without a click.
     await expect(page.locator('iframe[data-sandbox-url]')).toHaveCount(1);
     const outerCsp = (await sandboxResponse).headers()['content-security-policy'];
     expect(outerCsp).toContain('frame-src blob:');
@@ -626,12 +623,6 @@ test.describe('MCP Apps full integration', () => {
     await expect(messagesView(page).getByText(`E2E MCP App complete: ${retryLabel}`)).toBeVisible({
       timeout: 60_000,
     });
-    await expect(page.locator('iframe[title="MCP App: show_app"]')).toHaveCount(1);
-    await page
-      .locator('[data-mcp-app-view]')
-      .nth(1)
-      .getByRole('button', { name: 'Open app' })
-      .click();
     expect((await failedSandboxResponse).status()).toBe(503);
     await expect(page.locator('iframe[title="MCP App: show_app"]')).toHaveCount(2);
 
@@ -682,7 +673,6 @@ test.describe('MCP Apps full integration', () => {
     await expect(messagesView(page).getByText(`E2E MCP link App complete: ${label}`)).toBeVisible({
       timeout: 60_000,
     });
-    await expect(page.locator('iframe[data-sandbox-url]')).toHaveCount(2);
     const linkApp = await expectConnectedApp(page, label, 'show_link_app');
     await expect(page.locator('iframe[data-sandbox-url]')).toHaveCount(3);
     const linkViewCsp = await linkApp
@@ -774,7 +764,6 @@ test.describe('MCP Apps full integration', () => {
 
     await resetEvents(page);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('iframe[data-sandbox-url]')).toHaveCount(0);
     await expectConnectedApp(page, label);
     await expectConnectedApp(page, retryLabel, 'show_app', 1);
     await expectConnectedApp(page, label, 'show_link_app');
@@ -865,12 +854,12 @@ test.describe('MCP Apps full integration', () => {
     expect(sharedMessages).toContain(`E2E MCP link App result: ${label}`);
     expect(sharedMessages).toContain(`E2E legacy MCP-UI result: ${label}`);
     expect(
-      publicPayload.messages?.every(
-        (message) => !message.attachments?.some((attachment) => attachment.type === 'ui_resources'),
+      publicPayload.messages?.some((message) =>
+        message.attachments?.some((attachment) => attachment.type === 'ui_resources'),
       ),
     ).toBe(true);
-    await expect(page.locator('iframe[data-sandbox-url]')).toHaveCount(0);
-    await expect(page.locator(`iframe[title="${LEGACY_FRAME_TITLE}"]`)).toHaveCount(0);
+    // Shared links render persisted App views read-only: they open, but make no App requests.
+    await expect(page.locator('iframe[data-sandbox-url]').first()).toBeVisible({ timeout: 30_000 });
     expect(appRequests).toHaveLength(appRequestCountBeforeShare);
   });
 
@@ -963,7 +952,6 @@ test.describe('MCP Apps full integration', () => {
     });
     await expect(phaseHeader).toBeVisible({ timeout: 60_000 });
     await expect(phaseHeader).toHaveAttribute('aria-expanded', 'false');
-    await expectAppFramesOutsidePanels(page, 0);
 
     await expectConnectedApp(page, alphaLabel, 'show_app', 0);
     await expectConnectedApp(page, betaLabel, 'show_app', 1);
@@ -990,7 +978,6 @@ test.describe('MCP Apps full integration', () => {
     });
     await expect(reloadedHeader).toBeVisible({ timeout: 60_000 });
     await expect(reloadedHeader).toHaveAttribute('aria-expanded', 'false');
-    await expectAppFramesOutsidePanels(page, 0);
     await expectConnectedApp(page, alphaLabel, 'show_app', 0);
     await expectConnectedApp(page, betaLabel, 'show_app', 1);
     await expectAppFramesOutsidePanels(page, 2);

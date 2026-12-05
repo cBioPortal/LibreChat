@@ -192,6 +192,15 @@ export function stripUnresolvedPlaceholders(value: string): string {
   return value.replace(RESOLVABLE_PLACEHOLDER_PATTERN, '');
 }
 
+/** The mongoose virtual `id`, or `_id` for lean/plain user objects that lack it. */
+function resolveUserId(user: Partial<IUser>): string | undefined {
+  if (user.id) {
+    return String(user.id);
+  }
+  const _id = (user as { _id?: { toString?: () => string } | string })._id;
+  return typeof _id === 'string' ? _id : _id?.toString?.();
+}
+
 /**
  * Processes a string value to replace user field placeholders.
  * When isHeader is true, non-ASCII characters in certain fields are Base64 encoded.
@@ -217,10 +226,9 @@ function processUserPlaceholders(
       continue;
     }
 
-    const fieldValue = user[field as keyof IUser];
+    const fieldValue = field === 'id' ? resolveUserId(user) : user[field as keyof IUser];
 
-    // Skip replacement if field doesn't exist in user object
-    if (!(field in user)) {
+    if (!(field in user) && !(field === 'id' && fieldValue !== undefined)) {
       continue;
     }
 

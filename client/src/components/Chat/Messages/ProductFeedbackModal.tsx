@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { QueryKeys } from 'librechat-data-provider';
-import type { TMessage } from 'librechat-data-provider';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, OGDialog, OGDialogContent, OGDialogTitle } from '@librechat/client';
+import type { TMessage } from 'librechat-data-provider';
 import { useGetStartupConfig } from '~/data-provider';
 import { useLocalize, useAuthContext } from '~/hooks';
 import { cn } from '~/utils';
@@ -63,7 +63,7 @@ const FEEDBACK_REASONS: { value: FeedbackReason; labelKey: string }[] = [
   { value: 'unfaithful', labelKey: 'com_ui_product_feedback_reason_unfaithful' },
   { value: 'safety_or_legal_concern', labelKey: 'com_ui_product_feedback_reason_safety' },
   { value: 'style_tone_conciseness', labelKey: 'com_ui_product_feedback_reason_style' },
-  { value: 'other', labelKey: 'com_ui_product_feedback_reason_other' },
+  { value: 'other', labelKey: 'com_ui_product_feedback_reason_misc' },
 ];
 
 const PLACEHOLDER_MAP: Record<FeedbackReason, string> = {
@@ -233,16 +233,16 @@ export default function ProductFeedbackModal({
   return (
     <OGDialog open={open} onOpenChange={handleOpenChange}>
       <OGDialogContent className="w-11/12 max-w-lg">
-        <OGDialogTitle className="text-token-text-primary text-lg font-semibold leading-6">
+        <OGDialogTitle className="text-lg leading-6 font-semibold">
           {localize('com_ui_product_feedback_title' as Parameters<typeof localize>[0])}
         </OGDialogTitle>
 
         <div className="flex flex-col gap-4">
           {/* Feedback Reason Pills (optional, multi-select) */}
           <div>
-            <label className="mb-2 block text-sm font-medium text-text-primary">
+            <label className="text-text-primary mb-2 block text-sm font-medium">
               {localize('com_ui_product_feedback_reason' as Parameters<typeof localize>[0])}
-              <span className="ml-1 text-xs font-normal text-text-secondary">
+              <span className="text-text-secondary ml-1 text-xs font-normal">
                 ({localize('com_ui_product_feedback_optional' as Parameters<typeof localize>[0])})
               </span>
             </label>
@@ -256,7 +256,7 @@ export default function ProductFeedbackModal({
                     'rounded-full border px-3 py-1.5 text-sm transition-colors duration-200',
                     feedbackReasons.includes(value)
                       ? 'border-text-primary bg-text-primary text-surface-primary font-semibold'
-                      : 'border-border-medium bg-transparent text-text-secondary hover:border-text-secondary hover:text-text-primary',
+                      : 'border-border-medium text-text-secondary hover:border-text-secondary hover:text-text-primary bg-transparent',
                   )}
                 >
                   {localize(labelKey as Parameters<typeof localize>[0])}
@@ -267,14 +267,14 @@ export default function ProductFeedbackModal({
 
           {/* Feedback Details */}
           <div>
-            <label className="mb-1 block text-sm font-medium text-text-primary">
+            <label className="text-text-primary mb-1 block text-sm font-medium">
               {localize('com_ui_product_feedback_details' as Parameters<typeof localize>[0])}
-              <span className="ml-1 text-xs font-normal text-text-secondary">
+              <span className="text-text-secondary ml-1 text-xs font-normal">
                 ({localize('com_ui_product_feedback_optional' as Parameters<typeof localize>[0])})
               </span>
             </label>
             <textarea
-              className="w-full rounded-xl border border-border-light bg-transparent p-2 text-sm text-text-primary placeholder:text-text-secondary"
+              className="border-border-light text-text-primary placeholder:text-text-secondary w-full rounded-xl border bg-transparent p-2 text-sm"
               placeholder={detailsPlaceholder}
               value={feedbackDetails}
               onChange={(e) => setFeedbackDetails(e.target.value)}
@@ -285,14 +285,16 @@ export default function ProductFeedbackModal({
 
           {/* Expected Outcome (was "Suggested Fix") */}
           <div>
-            <label className="mb-1 block text-sm font-medium text-text-primary">
-              Expected Outcome
-              <span className="ml-1 text-xs font-normal text-text-secondary">
+            <label className="text-text-primary mb-1 block text-sm font-medium">
+              {localize(
+                'com_ui_product_feedback_expected_outcome' as Parameters<typeof localize>[0],
+              )}
+              <span className="text-text-secondary ml-1 text-xs font-normal">
                 ({localize('com_ui_product_feedback_optional' as Parameters<typeof localize>[0])})
               </span>
             </label>
             <textarea
-              className="w-full rounded-xl border border-border-light bg-transparent p-2 text-sm text-text-primary placeholder:text-text-secondary"
+              className="border-border-light text-text-primary placeholder:text-text-secondary w-full rounded-xl border bg-transparent p-2 text-sm"
               placeholder="What did you expect the response to be?"
               value={feedbackSuggestedFix}
               onChange={(e) => setFeedbackSuggestedFix(e.target.value)}
@@ -304,16 +306,16 @@ export default function ProductFeedbackModal({
           {/* Suggested System Prompt (power users only) */}
           {isPowerUser && (
             <div>
-              <label className="mb-1 block text-sm font-medium text-text-primary">
-                Suggested System Prompt
-                <span className="ml-1 text-xs font-normal text-text-secondary">
-                  ({localize(
-                    'com_ui_product_feedback_optional' as Parameters<typeof localize>[0],
-                  )})
+              <label className="text-text-primary mb-1 block text-sm font-medium">
+                {localize(
+                  'com_ui_product_feedback_suggested_prompt' as Parameters<typeof localize>[0],
+                )}
+                <span className="text-text-secondary ml-1 text-xs font-normal">
+                  ({localize('com_ui_product_feedback_optional' as Parameters<typeof localize>[0])})
                 </span>
               </label>
               <textarea
-                className="w-full rounded-xl border border-border-light bg-transparent p-2 text-sm text-text-primary placeholder:text-text-secondary"
+                className="border-border-light text-text-primary placeholder:text-text-secondary w-full rounded-xl border bg-transparent p-2 text-sm"
                 placeholder="Suggest changes to the system prompt..."
                 value={suggestedSystemPrompt}
                 onChange={(e) => setSuggestedSystemPrompt(e.target.value)}
@@ -325,7 +327,7 @@ export default function ProductFeedbackModal({
 
           {/* Error Message */}
           {error && (
-            <div className="rounded-lg bg-red-100 p-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-400">
+            <div className="bg-status-error-subtle text-status-error rounded-lg p-2 text-sm">
               {error}
             </div>
           )}
