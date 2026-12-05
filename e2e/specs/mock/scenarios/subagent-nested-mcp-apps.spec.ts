@@ -238,7 +238,7 @@ test('the same App opened by two separate subagent runs gets a distinct control 
     for (const ordinal of [1, 2]) {
       await expect(
         message.getByRole('button', {
-          name: `Open app: show_dashboard (${ordinal})`,
+          name: `Close app: show_dashboard (${ordinal})`,
           exact: true,
         }),
       ).toBeVisible();
