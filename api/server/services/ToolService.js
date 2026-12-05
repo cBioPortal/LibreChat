@@ -141,7 +141,7 @@ const {
   getConvoLaneContext,
   reserveConvoLaneGitSeq,
 } = require('~/models');
-const { getFlowStateManager, getMCPServersRegistry } = require('~/config');
+const { getFlowStateManager, getMCPManager, getMCPServersRegistry } = require('~/config');
 const { getLogStores } = require('~/cache');
 
 const domainSeparatorRegex = new RegExp(actionDomainSeparator, 'g');
@@ -802,6 +802,35 @@ const createExpectedMCPToolsUnavailableError = (agentName, cause) => {
   return error;
 };
 
+/** Refuses a turn whose agent uses `requiredForChat` servers the user is not connected to. */
+const createRequiredMCPServersUnavailableError = (agentName, serverTitles) => {
+  const subject = agentName ? `Agent "${agentName}"` : 'The agent';
+  const error = new Error(
+    `${subject} needs these MCP servers, which are not connected for your account: ${serverTitles.join(', ')}. Check them in the MCP settings (an expired or missing access token is the usual cause), then try again.`,
+  );
+  error.name = 'AgentToolInitializationError';
+  error.code = AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE;
+  error.status = 503;
+  error.statusCode = 503;
+  return error;
+};
+
+/**
+ * Whether the user's existing connection to a server still answers a ping.
+ * `isConnected` reuses a result for MCP_CONNECTION_CHECK_TTL (default 60s).
+ */
+const isUserMCPConnectionAlive = async (userId, serverName, capabilityProfile, signal) => {
+  const connection = getMCPManager().getUserConnections(userId, capabilityProfile)?.get(serverName);
+  if (!connection) {
+    return false;
+  }
+  try {
+    return await connection.isConnected(signal);
+  } catch {
+    return false;
+  }
+};
+
 /** Checks if a tool name is a known built-in tool */
 const isBuiltInTool = (toolName) =>
   Boolean(
@@ -1041,6 +1070,8 @@ async function loadToolDefinitionsWrapper({
   const oauthStepIndexes = new Map();
   /** @type {Record<string, import('@librechat/api').LCAvailableTools>} */
   const mcpAvailableTools = {};
+  /** `requiredForChat` servers this turn could not verify, name -> display title. */
+  const unavailableRequiredServers = new Map();
   const requestScopedConnections = getMCPRequestContext(req, res);
   const oboIdentityContext = createAuthIdentityContext({
     user: req.user,
@@ -1218,6 +1249,12 @@ async function loadToolDefinitionsWrapper({
       return null;
     }
 
+    const requiredForChat = serverConfig.requiredForChat === true;
+    const markRequiredUnavailable = () => {
+      unavailableRequiredServers.set(serverName, serverConfig.title || serverName);
+      return null;
+    };
+
     const customUserVars = userMCPAuthMap?.[`${Constants.mcp_prefix}${serverName}`];
     approvalMetadata.capture({
       serverName,
@@ -1231,7 +1268,7 @@ async function loadToolDefinitionsWrapper({
       logger.warn('[Tool Definitions] Skipping one MCP server with missing user configuration', {
         missingVariableCount: missingUserVars.length,
       });
-      return null;
+      return requiredForChat ? markRequiredUnavailable() : null;
     }
 
     if (mcpAvailableTools[serverName]) {
@@ -1239,7 +1276,12 @@ async function loadToolDefinitionsWrapper({
     }
 
     const cached = await getMCPServerTools(userId, serverName, serverConfig, capabilityProfile);
-    if (cached) {
+    /** Cached tools outlive revoked credentials; a required server must answer a ping first. */
+    if (
+      cached &&
+      (!requiredForChat ||
+        (await isUserMCPConnectionAlive(userId, serverName, capabilityProfile, signal)))
+    ) {
       rememberMCPAvailableTools(serverName, cached);
       await oauthDeferral.promptUnlessDeferred(
         serverName,
@@ -1280,6 +1322,9 @@ async function loadToolDefinitionsWrapper({
       mcpApps,
     });
 
+    if (requiredForChat && !(result?.success && !result.oauthRequired)) {
+      return markRequiredUnavailable();
+    }
     rememberMCPAvailableTools(serverName, result?.availableTools);
     return oauthDeferral.resolveReconnectTools(serverName, serverConfig, result?.availableTools);
   };
@@ -1530,6 +1575,11 @@ async function loadToolDefinitionsWrapper({
     }
   }
 
+  if (unavailableRequiredServers.size > 0) {
+    throw createRequiredMCPServersUnavailableError(agent.name, [
+      ...unavailableRequiredServers.values(),
+    ]);
+  }
   if (hasExpectedMCPTools && mcpResolution?.resolvedToolCount === 0) {
     throw createExpectedMCPToolsUnavailableError(agent.name);
   }

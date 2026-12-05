@@ -282,6 +282,15 @@ const BaseOptionsSchema = z.object({
    */
   chatMenu: z.boolean().optional(),
   /**
+   * Agents that use this server only run while the user's connection to it works.
+   *
+   * On every agent turn the connection is verified (an MCP ping, at most once per
+   * `MCP_CONNECTION_CHECK_TTL`) instead of trusting cached tools. If it is missing its
+   * user variables or fails, the turn is refused before the model is called. Use it for
+   * servers that carry the user's access, e.g. a per-user data access token.
+   */
+  requiredForChat: z.boolean().optional(),
+  /**
    * Controls server instruction behavior:
    * - undefined/not set: No instructions included (default)
    * - true: Use server-provided instructions
