@@ -15,14 +15,15 @@ import { QueuedTurnPortalProvider } from './Steering/QueuedTurnPortal';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import ApprovalProvider from './Messages/Content/ApprovalContext';
 import ConversationStarters from './Input/ConversationStarters';
-import LimitBadge from './Input/LimitBadge';
 import { pendingApprovalActionFamily } from './approval/state';
 import ProjectBadge from '~/components/Projects/ProjectBadge';
 import { composerLiftFamily } from './Input/Composer/state';
 import { ChatSessionProvider } from '~/hooks/Chat/provider';
 import { OwnerTextProvider } from './Messages/PrivateText';
+import CbioportalConnect from './Input/CbioportalConnect';
 import { AskAnswerHostProvider } from './ask/state';
 import MessagesView from './Messages/MessagesView';
+import LimitBadge from './Input/LimitBadge';
 import Presentation from './Presentation';
 import ChatForm from './Input/ChatForm';
 import { TraceSurface } from './Trace';
@@ -211,6 +212,7 @@ function ChatPane({
                             isLandingPage && 'max-w-3xl transition-all duration-200 xl:max-w-4xl',
                           )}
                         >
+                          {!isSubagentThreadReadOnly && <CbioportalConnect />}
                           {isSubagentThreadReadOnly ? (
                             <div
                               className="text-text-secondary mx-auto w-full max-w-3xl px-4 py-3 text-center text-sm xl:max-w-4xl"

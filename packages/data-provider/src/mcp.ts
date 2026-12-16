@@ -374,6 +374,16 @@ const BaseOptionsSchema = z.object({
          * values (e.g. username, project key, base URL) to render as plain text.
          */
         sensitive: z.boolean().optional(),
+        /**
+         * Path of a cBioPortal on LibreChat's own origin (e.g. `/cbioportal`). The browser then
+         * fills this variable with the user's data access token from that portal, using the
+         * user's portal session; the value saved must belong to the same username as the
+         * LibreChat user. Only a path is accepted, so the token never comes from another origin.
+         */
+        fromCbioportal: z
+          .string()
+          .regex(/^\/(?![/\\])[^?#]*$/, 'must be a path on the same origin, e.g. /cbioportal')
+          .optional(),
       }),
     )
     .optional(),
